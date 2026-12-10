@@ -1,0 +1,10 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '..');
+let html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+html = html.replace('<link rel="stylesheet" href="style.css">', () => `<style>\n${fs.readFileSync(path.join(root, 'style.css'), 'utf8')}\n</style>`);
+const scripts = ['core.js', 'records.js', 'sound.js', 'script.js'];
+for (const file of scripts) html = html.replace(`  <script src="${file}" defer></script>\n`, '');
+html = html.replace('</body>', () => `${scripts.map(file => `<script>\n${fs.readFileSync(path.join(root, file), 'utf8').replace(/<\/script/gi, '<\\/script')}\n</script>`).join('\n')}\n</body>`);
+fs.writeFileSync(path.join(root, 'preview.html'), html);
+console.log('Built preview.html');
