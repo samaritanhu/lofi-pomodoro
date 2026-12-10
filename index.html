@@ -1,184 +1,87 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Muséum Lofi — Pomodoro & Lofi Radio</title>
-  <meta name="description" content="A divine, art-museum-inspired Pomodoro timer paired with curated lofi music. Stay focused, stay beautiful." />
-  <meta property="og:title" content="Muséum Lofi — Pomodoro & Lofi Radio" />
-  <meta property="og:description" content="Focus timer meets lofi radio. Soft, feminine, and divine." />
-
-  <!-- Google Fonts -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
-
-  <link rel="stylesheet" href="style.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3efe6">
+  <meta name="description" content="Your own little listening room. A personal record collection, a quiet focus timer, and a little rain.">
+  <title>Muséum — a little listening room</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='32' fill='%236b292e'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%23f3efe6'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script src="core.js" defer></script>
+  <script src="records.js" defer></script>
+  <script src="sound.js" defer></script>
+  <script src="script.js" defer></script>
 </head>
-<body>
-
-  <!-- Ambient background canvas -->
-  <canvas id="bgCanvas" aria-hidden="true"></canvas>
-
-  <!-- Decorative blobs -->
-  <div class="blob blob-1" aria-hidden="true"></div>
-  <div class="blob blob-2" aria-hidden="true"></div>
-  <div class="blob blob-3" aria-hidden="true"></div>
-
-  <!-- Main layout -->
-  <main class="stage">
-
-    <!-- Header -->
-    <header class="site-header">
-      <div class="site-logo">
-        <span class="logo-mark">✦</span>
-        <span class="logo-text">Muséum Lofi</span>
-      </div>
-      <p class="site-tagline"><em>A quiet room for focused minds</em></p>
+<body data-view="focus">
+  <div class="page-shell">
+    <header class="masthead">
+      <a class="wordmark" href="#" aria-label="Muséum home"><span class="brand-disc" aria-hidden="true"></span>muséum<span class="wordmark-dot">.</span></a>
+      <span class="masthead-caption">STAY A LITTLE. LISTEN CLOSELY.</span>
+      <button class="text-button" id="aboutButton">A note on this room <span aria-hidden="true">↗</span></button>
     </header>
 
-    <!-- Cards row -->
-    <div class="cards-row">
-
-      <!-- ── Pomodoro Card ───────────────────────────────────── -->
-      <section class="card card-timer" aria-label="Pomodoro Timer">
-
-        <!-- Mode tabs -->
-        <div class="timer-modes" role="tablist">
-          <button id="modeWork"       class="mode-btn active" role="tab" aria-selected="true"  data-mode="work">
-            <span class="mode-dot"></span>Focus
-          </button>
-          <button id="modeShortBreak" class="mode-btn" role="tab" aria-selected="false" data-mode="short">
-            <span class="mode-dot"></span>Short Break
-          </button>
-          <button id="modeLongBreak"  class="mode-btn" role="tab" aria-selected="false" data-mode="long">
-            <span class="mode-dot"></span>Long Break
-          </button>
-        </div>
-
-        <!-- SVG Ring Timer -->
-        <div class="ring-wrapper" aria-label="Timer ring">
-          <svg class="ring-svg" viewBox="0 0 220 220" aria-hidden="true">
-            <!-- Soft decorative outer ring -->
-            <circle class="ring-track"    cx="110" cy="110" r="96" />
-            <circle id="ringProgress" class="ring-progress" cx="110" cy="110" r="96"
-              stroke-dasharray="603.19"
-              stroke-dashoffset="0"
-              transform="rotate(-90 110 110)" />
-            <!-- Petal ornaments at quarters -->
-            <circle class="ring-gem" cx="110" cy="14"  r="4" />
-            <circle class="ring-gem" cx="206" cy="110" r="4" />
-            <circle class="ring-gem" cx="110" cy="206" r="4" />
-            <circle class="ring-gem" cx="14"  cy="110" r="4" />
-          </svg>
-
-          <!-- Time display -->
-          <div class="ring-content">
-            <div id="timeDisplay" class="time-display">25:00</div>
-            <div id="modeLabel" class="mode-label">Focus</div>
+    <nav class="mobile-tabs" aria-label="Room view">
+      <button data-view="focus" aria-pressed="true">Focus</button>
+      <button data-view="listen" aria-pressed="false">Listen</button>
+      <button data-view="records" aria-pressed="false">Records</button>
+    </nav>
+    <main>
+      <div class="room-grid">
+        <section class="focus-panel" aria-labelledby="focusHeading">
+          <div class="section-heading"><h2 id="focusHeading">01 / A MOMENT TO FOCUS</h2><span class="status-dot" id="timerStatus">Ready when you are</span></div>
+          <div class="mode-switch" role="group" aria-label="Timer mode">
+            <button data-mode="work" aria-pressed="true">Focus <span>25</span></button>
+            <button data-mode="short" aria-pressed="false">Short break <span>05</span></button>
+            <button data-mode="long" aria-pressed="false">Long break <span>15</span></button>
           </div>
-        </div>
-
-        <!-- Controls -->
-        <div class="timer-controls">
-          <button id="btnReset" class="ctrl-btn ctrl-secondary" aria-label="Reset timer">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.51"/></svg>
-          </button>
-          <button id="btnStartPause" class="ctrl-btn ctrl-primary" aria-label="Start timer">
-            <svg id="iconPlay" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-            <svg id="iconPause" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="display:none"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
-          </button>
-          <button id="btnSkip" class="ctrl-btn ctrl-secondary" aria-label="Skip to next">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
-          </button>
-        </div>
-
-        <!-- Session dots -->
-        <div class="session-info" aria-live="polite">
-          <span class="session-label">Session</span>
-          <div class="session-dots" id="sessionDots">
-            <span class="dot active" data-i="0"></span>
-            <span class="dot" data-i="1"></span>
-            <span class="dot" data-i="2"></span>
-            <span class="dot" data-i="3"></span>
+          <div class="timer-face"><div id="timeDisplay" role="timer" aria-label="Time remaining">25<span>:</span>00</div><p id="timerNote">You don’t have to do it all. Just this bit.</p></div>
+          <div class="timer-actions">
+            <button class="primary-button" id="startButton"><span class="play-symbol" aria-hidden="true">▶</span><span id="startLabel">Begin session</span></button>
+            <button class="icon-button" id="resetButton" aria-label="Reset timer" title="Reset timer">↺</button>
+            <button class="icon-button" id="skipButton" aria-label="Skip to next session" title="Skip to next session">↠</button>
           </div>
-          <span class="session-count" id="sessionCount">1 / 4</span>
-        </div>
+          <div class="session-line"><span id="sessionLabel">SESSION 01 / 04</span><span class="session-dots" id="sessionDots" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="completedLabel">0 finished today</span></div>
+          <div class="progress-track" role="progressbar" id="timerProgress" aria-label="Session progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+          <div class="intention"><label for="intentionInput">ONE THING FOR NOW</label><div><input id="intentionInput" maxlength="120" placeholder="What’s on your mind?" autocomplete="off"><span aria-hidden="true">↵</span></div></div>
+          <p class="keyboard-hint"><kbd>space</kbd> to start / pause <span>·</span> a little less rushing</p>
+        </section>
 
+        <section class="listening-panel" aria-labelledby="listeningHeading">
+          <div class="section-heading"><h2 id="listeningHeading">02 / ON THE TURNTABLE</h2><span class="small-label" id="recordNumber">SIDE A · 01</span></div>
+          <div class="media-stage">
+          <div class="record-stage" id="recordStage" data-art="billie" aria-hidden="true">
+            <div class="sleeve"><span class="sleeve-top">MUSÉUM SELECTS / VOL. 01</span><span class="sleeve-name" id="sleeveName">Billie<br>Eilish</span><span class="sleeve-caption" id="sleeveCaption">sings you to sleep</span><span class="sleeve-bottom">SOFT RAIN & LATE NIGHTS</span></div>
+            <div class="vinyl" id="vinyl"><div class="vinyl-label"><span>muséum.</span><i></i><small>SIDE A</small></div></div>
+          </div>
+          <div id="videoArea" hidden><div id="youtubePlayer"></div></div>
+          </div>
+          <div class="now-playing"><div><span class="eyebrow" id="playbackStatus" role="status">PICKED FOR THIS MOMENT</span><h3 id="recordTitle">sings you to sleep</h3><p id="recordArtist">Billie Eilish · rain mix by raindrops…</p></div><button class="round-play" id="musicButton" aria-label="Play music"><span aria-hidden="true">▶</span></button></div>
+          <div class="music-settings"><label for="musicVolume">Music</label><input type="range" id="musicVolume" min="0" max="100" value="65"><output for="musicVolume" id="musicVolumeLabel">65%</output><label class="sr-only" for="playbackRate">Playback speed</label><select id="playbackRate" disabled title="Available after the record loads"><option value="1">1× speed</option></select></div>
+          <div class="source-row"><span id="recordNote">This mix already includes soft rain.</span><a id="sourceLink" href="https://www.youtube.com/watch?v=guGu1QVU1G4" target="_blank" rel="noopener noreferrer">YouTube ↗</a></div>
+
+        </section>
+      </div>
+
+      <section class="ambient-bar" aria-labelledby="ambientHeading">
+        <div class="ambient-heading"><span class="rain-icon" aria-hidden="true">☂</span><div><h2 id="ambientHeading">A little atmosphere</h2><p>Layer a sound. Leave the world outside.</p></div></div>
+        <div class="ambient-choices" role="group" aria-label="Ambient sound"><button data-sound="rain" aria-pressed="false">Rain</button><button data-sound="wind" aria-pressed="false">Wind</button><button data-sound="forest" aria-pressed="false">Forest</button><button data-sound="cafe" aria-pressed="false">Warm hum</button></div>
+        <div class="ambient-level"><label for="ambientVolume" class="sr-only">Atmosphere volume</label><input id="ambientVolume" type="range" min="0" max="100" value="30"><output id="ambientVolumeLabel" for="ambientVolume">30%</output></div>
       </section>
 
-      <!-- ── Music Player Card ───────────────────────────────── -->
-      <section class="card card-music" aria-label="Lofi Music Player">
-
-        <!-- Now playing header -->
-        <div class="np-header">
-          <div class="np-icon" aria-hidden="true">♪</div>
-          <div class="np-meta">
-            <div class="np-title" id="nowPlayingTitle">lofi hip hop radio</div>
-            <div class="np-sub">beats to study / relax to</div>
-          </div>
-          <div class="wave-bars" aria-hidden="true" id="waveBars">
-            <span></span><span></span><span></span><span></span><span></span>
-          </div>
-        </div>
-
-        <!-- Hidden YouTube iframe container -->
-        <div id="ytContainer" style="display:none;">
-          <div id="ytPlayer"></div>
-        </div>
-
-        <!-- Artwork / visual -->
-        <div class="music-art" id="musicArt" aria-hidden="true">
-          <div class="art-glow"></div>
-          <div class="art-vinyl">
-            <div class="vinyl-inner"></div>
-          </div>
-        </div>
-
-        <!-- Station selector -->
-        <div class="station-row" role="group" aria-label="Select station">
-          <button class="station-btn active" data-station="0" id="st0">
-            <span class="station-icon">🌙</span>
-            <span>Lofi Girl</span>
-          </button>
-          <button class="station-btn" data-station="1" id="st1">
-            <span class="station-icon">🌸</span>
-            <span>Dreamy Jazz</span>
-          </button>
-          <button class="station-btn" data-station="2" id="st2">
-            <span class="station-icon">🍵</span>
-            <span>Chillhop</span>
-          </button>
-        </div>
-
-        <!-- Playback controls -->
-        <div class="music-controls">
-          <button id="musicPlayBtn" class="ctrl-btn ctrl-primary music-play-btn" aria-label="Play music">
-            <svg id="musicIconPlay" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-            <svg id="musicIconPause" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="display:none"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
-          </button>
-
-          <!-- Volume -->
-          <div class="volume-row">
-            <svg class="vol-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
-            <input type="range" id="volumeSlider" class="volume-slider" min="0" max="100" value="70" aria-label="Volume" />
-          </div>
-        </div>
-
+      <section class="collection" aria-labelledby="collectionHeading">
+        <div class="collection-heading"><div><p class="eyebrow">FROM YOUR RECENT ROTATION</p><h2 id="collectionHeading">On repeat<span>.</span></h2></div><div class="shelf-controls"><span id="shelfPage" class="page-counter" aria-live="polite"></span><button class="shelf-arrow" id="previousRecords" aria-label="Previous records">←</button><button class="shelf-arrow" id="nextRecords" aria-label="Next records">→</button><button class="text-button add-button" id="addRecordButton">＋ Add a record</button></div></div>
+        <div id="recordShelf" class="record-shelf"></div>
+        <p class="collection-note">Picked from your listening & likes. Your own little rotation.</p>
       </section>
+    </main>
+    <footer><span>Curated by you. A room of your own.</span><span>MUSÉUM — SLOW THINGS DOWN <span class="footer-disc" aria-hidden="true">◉</span></span></footer>
+  </div>
 
-    </div>
-
-    <!-- Quote -->
-    <footer class="site-footer">
-      <p class="quote" id="dailyQuote"></p>
-      <p class="footer-note">Made with <span aria-hidden="true">✦</span> for quiet creators</p>
-    </footer>
-
-  </main>
-
-  <!-- YouTube IFrame API -->
-  <script src="https://www.youtube.com/iframe_api"></script>
-  <script src="script.js"></script>
+  <dialog id="recordDialog" aria-labelledby="dialogTitle">
+    <form id="recordForm"><div class="dialog-top"><p class="eyebrow">MAKE YOURSELF AT HOME</p><button type="button" class="icon-button" id="closeRecordDialog" aria-label="Close">×</button></div><h2 id="dialogTitle">One for the collection.</h2><p class="dialog-intro">A song, an album, a mix. Paste its YouTube link.</p><label for="recordUrl">YouTube link</label><input id="recordUrl" type="url" required placeholder="https://youtu.be/…"><label for="newTitle">Record / mix title</label><input id="newTitle" required maxlength="80" placeholder="Something you keep coming back to"><label for="newArtist">Artist</label><input id="newArtist" required maxlength="80" placeholder="Who’s on the record?"><label for="recordColor">Sleeve color</label><select id="recordColor"><option value="wine">Wine</option><option value="olive">Olive</option><option value="blue">Midnight blue</option><option value="ochre">Ochre</option></select><p class="form-error" id="formError" role="alert"></p><button class="primary-button" type="submit">Add to my collection <span aria-hidden="true">↗</span></button></form>
+  </dialog>
+  <dialog id="aboutDialog" aria-labelledby="aboutTitle"><div class="dialog-top"><p class="eyebrow">A NOTE ON THIS ROOM</p><button class="icon-button" id="closeAboutDialog" aria-label="Close">×</button></div><h2 id="aboutTitle">Less noise.<br>More feeling.</h2><p>This is your listening room: favorite records, a small focus ritual, and space to breathe.</p><p>Play a record, add a little rain, and use the speed selector when a video supports it. These are listening effects, not an AI remix or a downloadable new song.</p><p>Four finished focus sessions earn a long break. Skipping doesn’t count as finishing. Your collection and timer are saved only in this browser.</p><p class="about-footnote">Sleeves are original typographic artwork, not official album covers. Music is played through YouTube. Atmospheres are synthesized sound textures.</p></dialog>
+  <div class="toast" id="toast" role="status" hidden></div>
 </body>
 </html>

@@ -1,0 +1,12 @@
+{
+  "name": "museum-listening-room",
+  "version": "2.0.0",
+  "private": true,
+  "description": "A personal record collection, a focus timer, and a little atmosphere.",
+  "scripts": {
+    "start": "node scripts/serve.cjs",
+    "build:preview": "node scripts/build-preview.cjs",
+    "test": "node --test tests/*.test.cjs"
+  },
+  "engines": { "node": ">=18" }
+}

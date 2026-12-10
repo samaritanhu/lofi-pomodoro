@@ -1,410 +1,293 @@
-/* ═══════════════════════════════════════════════════════════════
-   MUSÉUM LOFI — script.js
-   Pomodoro engine · YouTube IFrame player · Ambient canvas
-   ═══════════════════════════════════════════════════════════════ */
-
 'use strict';
-
-/* ── Quotes ─────────────────────────────────────────────────── */
-const QUOTES = [
-  '"Rest is not idleness." — John Lubbock',
-  '"She took a deep breath and let it all go." — Unknown',
-  '"The present moment always will have been." — Unknown',
-  '"Do what you can, with what you have, where you are." — T. Roosevelt',
-  '"There is virtue in work and there is virtue in rest." — Alan Watts',
-  '"Simplicity is the ultimate sophistication." — Leonardo da Vinci',
-  '"Let the beauty of what you love be what you do." — Rumi',
-  '"In the middle of difficulty lies opportunity." — Einstein',
-  '"She leaves a little sparkle wherever she goes." — Unknown',
-  '"Focus on the journey, not the destination." — Greg Anderson',
-];
-
-/* ── Stations ────────────────────────────────────────────────── */
-const STATIONS = [
-  {
-    id: 'jfKfPfyJRdk',  // Lofi Girl — live study beats
-    title: 'lofi hip hop radio',
-    sub: 'beats to study / relax to',
-  },
-  {
-    id: 'UnmORRjAu3M',  // User-referenced stream
-    title: 'Dreamy Jazz Lofi',
-    sub: 'soft jazz for focus',
-  },
-  {
-    id: '5yx6BWlEVcY',  // Chillhop Radio
-    title: 'Chillhop Radio',
-    sub: 'jazzy & lofi vibes',
-  },
-];
-
-/* ── Timer config ────────────────────────────────────────────── */
-const MODES = {
-  work:  { label: 'Focus',       minutes: 25, color: '#8e7aac' },
-  short: { label: 'Short Break', minutes: 5,  color: '#7fa898' },
-  long:  { label: 'Long Break',  minutes: 15, color: '#c9a96e' },
+const Core = window.ListeningRoomCore;
+const $ = id => document.getElementById(id);
+const store = {
+  get(key, fallback) { try { const value = localStorage.getItem(`museum.${key}`); return value === null ? fallback : JSON.parse(value); } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem(`museum.${key}`, JSON.stringify(value)); } catch { /* Private browsing may not allow storage. */ } }
 };
-const TOTAL_SESSIONS = 4;
-const CIRCUMFERENCE = 2 * Math.PI * 96; // r=96
+const DEFAULT_RECORDS = window.MuseumRecords;
+let records = Core.mergeRecords(DEFAULT_RECORDS, store.get('records', null));
+records = records.map(record => ({ ...record, art: ['billie', 'tao', 'lofi', 'wine', 'olive', 'blue', 'ochre'].includes(record.art) ? record.art : 'wine' }));
+let selectedKey = store.get('selected', records[0].key);
+if (!records.some(record => record.key === selectedKey)) selectedKey = records[0].key;
+let shelfIndex = 0;
+const shelfSize = () => window.matchMedia('(max-width: 800px)').matches ? 2 : window.matchMedia('(max-width: 1100px)').matches ? 3 : 4;
+let timer = Core.restoreTimer(store.get('timer', null));
+let toastTimeout;
+let sound = null;
+let ambientType = null;
+let player = null;
+let playerReady = false;
+let playerLoading = false;
+let playerFailed = false;
+let musicPlaying = false;
+let apiTimeout;
+let musicVolume = Number(store.get('volume', 65));
+if (!Number.isFinite(musicVolume) || musicVolume < 0 || musicVolume > 100) musicVolume = 65;
+const currentRecord = () => records.find(record => record.key === selectedKey) || records[0];
 
-/* ── State ───────────────────────────────────────────────────── */
-let currentMode    = 'work';
-let timerRunning   = false;
-let secondsLeft    = MODES.work.minutes * 60;
-let totalSeconds   = MODES.work.minutes * 60;
-let sessionIndex   = parseInt(localStorage.getItem('sessionIndex') || '0', 10);
-let intervalId     = null;
-
-let ytPlayer       = null;
-let ytReady        = false;
-let musicPlaying   = false;
-let currentStation = parseInt(localStorage.getItem('station') || '0', 10);
-let volume         = 70;
-
-/* ── DOM refs ────────────────────────────────────────────────── */
-const timeDisplay   = document.getElementById('timeDisplay');
-const modeLabel     = document.getElementById('modeLabel');
-const ringProgress  = document.getElementById('ringProgress');
-const btnStartPause = document.getElementById('btnStartPause');
-const btnReset      = document.getElementById('btnReset');
-const btnSkip       = document.getElementById('btnSkip');
-const iconPlay      = document.getElementById('iconPlay');
-const iconPause     = document.getElementById('iconPause');
-const sessionDots   = document.querySelectorAll('.dot');
-const sessionCount  = document.getElementById('sessionCount');
-const modeBtns      = document.querySelectorAll('.mode-btn');
-
-const musicPlayBtn   = document.getElementById('musicPlayBtn');
-const musicIconPlay  = document.getElementById('musicIconPlay');
-const musicIconPause = document.getElementById('musicIconPause');
-const volumeSlider   = document.getElementById('volumeSlider');
-const waveBars       = document.getElementById('waveBars');
-const vinyl          = document.querySelector('.art-vinyl');
-const nowPlayingTitle= document.getElementById('nowPlayingTitle');
-const stationBtns    = document.querySelectorAll('.station-btn');
-const dailyQuote     = document.getElementById('dailyQuote');
-
-/* ══════════════════════════════════════════════════════════════
-   POMODORO TIMER
-   ══════════════════════════════════════════════════════════════ */
-
-function formatTime(s) {
-  const m = Math.floor(s / 60);
-  const sec = s % 60;
-  return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
-}
-
-function updateRing() {
-  const ratio = secondsLeft / totalSeconds;
-  const offset = CIRCUMFERENCE * (1 - ratio);
-  ringProgress.style.strokeDashoffset = offset;
-  ringProgress.style.stroke = MODES[currentMode].color;
-}
-
-function updateDisplay() {
-  timeDisplay.textContent = formatTime(secondsLeft);
-  modeLabel.textContent   = MODES[currentMode].label;
-  updateRing();
-  updateSessionUI();
-}
-
-function updateSessionUI() {
-  sessionDots.forEach((dot, i) => {
-    dot.classList.remove('active', 'done');
-    if (i < sessionIndex) dot.classList.add('done');
-    if (i === sessionIndex) dot.classList.add('active');
-  });
-  sessionCount.textContent = `${sessionIndex + 1} / ${TOTAL_SESSIONS}`;
-}
-
-function setMode(mode) {
-  currentMode  = mode;
-  secondsLeft  = MODES[mode].minutes * 60;
-  totalSeconds = MODES[mode].minutes * 60;
-
-  modeBtns.forEach(btn => {
-    const isActive = btn.dataset.mode === mode;
-    btn.classList.toggle('active', isActive);
-    btn.setAttribute('aria-selected', isActive);
-  });
-
-  stopTimer();
-  updateDisplay();
-}
-
-function startTimer() {
-  timerRunning = true;
-  iconPlay.style.display  = 'none';
-  iconPause.style.display = '';
-
-  intervalId = setInterval(() => {
-    if (secondsLeft <= 0) {
-      clearInterval(intervalId);
-      timerRunning = false;
-      onTimerEnd();
-      return;
-    }
-    secondsLeft--;
-    updateDisplay();
-  }, 1000);
-}
-
-function stopTimer() {
-  clearInterval(intervalId);
-  timerRunning = false;
-  iconPlay.style.display  = '';
-  iconPause.style.display = 'none';
-}
-
-function onTimerEnd() {
-  stopTimer();
-  playChime();
-
-  if (currentMode === 'work') {
-    sessionIndex = (sessionIndex + 1) % TOTAL_SESSIONS;
-    localStorage.setItem('sessionIndex', sessionIndex);
-
-    if (sessionIndex === 0) {
-      setMode('long');
-      notify('Long Break Time!', 'You completed all 4 sessions. Take a long rest 🍵');
-    } else {
-      setMode('short');
-      notify('Short Break!', 'Take a 5-minute breather ✨');
-    }
-  } else {
-    setMode('work');
-    notify('Back to Focus!', 'Ready for the next session 🌸');
+function toast(message, undo) {
+  clearTimeout(toastTimeout);
+  const el = $('toast');
+  el.replaceChildren(document.createTextNode(message));
+  if (undo) {
+    const button = document.createElement('button'); button.textContent = 'Undo'; button.className = 'undo-button';
+    button.addEventListener('click', () => { undo(); el.hidden = true; }); el.append(button);
   }
+  el.hidden = false;
+  toastTimeout = setTimeout(() => { el.hidden = true; }, undo ? 10000 : 4500);
 }
-
-function notify(title, body) {
-  if ('Notification' in window && Notification.permission === 'granted') {
-    new Notification(title, { body, icon: '' });
-  }
+function saveTimer() { store.set('timer', timer); }
+function renderTimer() {
+  const seconds = Core.remainingTime(timer);
+  const minutesText = String(Math.floor(seconds / 60)).padStart(2, '0');
+  const secondsText = String(seconds % 60).padStart(2, '0');
+  const colon = document.createElement('span'); colon.textContent = ':';
+  $('timeDisplay').replaceChildren(minutesText, colon, secondsText);
+  const running = timer.deadline !== null;
+  $('startLabel').textContent = running ? 'Pause session' : seconds < Core.DURATIONS[timer.mode] ? 'Resume session' : timer.mode === 'work' ? 'Begin session' : 'Begin break';
+  $('startButton').querySelector('.play-symbol').textContent = running ? 'Ⅱ' : '▶';
+  $('timerStatus').textContent = running ? (timer.mode === 'work' ? 'A little headspace' : 'Take your time') : seconds < Core.DURATIONS[timer.mode] ? 'On a little pause' : 'Ready when you are';
+  $('timerStatus').classList.toggle('running', running);
+  $('timerNote').textContent = timer.mode === 'work' ? 'You don’t have to do it all. Just this bit.' : 'Unclench your jaw. Let your shoulders drop.';
+  document.querySelectorAll('[data-mode]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.mode === timer.mode)));
+  $('sessionLabel').textContent = `SESSION ${String(timer.cycle + 1).padStart(2, '0')} / 04`;
+  $('completedLabel').textContent = `${timer.completed} finished today`;
+  [...$('sessionDots').children].forEach((dot, index) => dot.classList.toggle('done', index < timer.cycle));
+  const progress = Math.min(100, Math.max(0, (1 - seconds / Core.DURATIONS[timer.mode]) * 100));
+  $('timerProgress').setAttribute('aria-valuenow', String(Math.round(progress)));
+  $('timerProgress').firstElementChild.style.width = `${progress}%`;
+  document.title = running ? `${minutesText}:${secondsText} · ${timer.mode === 'work' ? 'Focus' : 'Rest'} — Muséum` : 'Muséum — a little listening room';
 }
-
-function playChime() {
+function chime() {
   try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const notes = [523.25, 659.25, 783.99, 1046.50]; // C5 E5 G5 C6
-    notes.forEach((freq, i) => {
-      const osc  = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.type = 'sine';
-      osc.frequency.value = freq;
-      const t = ctx.currentTime + i * 0.22;
-      gain.gain.setValueAtTime(0, t);
-      gain.gain.linearRampToValueAtTime(0.18, t + 0.05);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
-      osc.start(t);
-      osc.stop(t + 0.65);
+    if (!sound?.ctx || sound.ctx.state !== 'running') return;
+    [523.25, 659.25, 783.99].forEach((frequency, index) => {
+      const ctx = sound.ctx, oscillator = ctx.createOscillator(), gain = ctx.createGain(), t = ctx.currentTime + index * .18;
+      oscillator.connect(gain); gain.connect(ctx.destination); oscillator.frequency.value = frequency;
+      gain.gain.setValueAtTime(0, t); gain.gain.linearRampToValueAtTime(.07, t + .04); gain.gain.exponentialRampToValueAtTime(.001, t + .6);
+      oscillator.start(t); oscillator.stop(t + .65); oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
     });
-  } catch (_) { /* AudioContext not available */ }
+  } catch { /* A silent completion still updates the timer and message. */ }
 }
+function syncTimer() {
+  const result = Core.tick(timer);
+  if (result.state !== timer) { timer = result.state; saveTimer(); }
+  if (result.ended) { chime(); toast(timer.mode === 'work' ? 'Ready for another little session?' : 'That’s one finished. Time to take a breath.'); }
+  renderTimer();
+  return result.ended;
+}
+function toggleTimer() {
+  syncTimer();
+  try { sound ||= new SoundEngine(); sound._boot(); } catch { /* Timer works without audio. */ }
+  timer = timer.deadline === null ? Core.start(timer) : Core.pause(timer);
+  saveTimer(); renderTimer();
+}
+$('startButton').addEventListener('click', toggleTimer);
+$('resetButton').addEventListener('click', () => { timer = Core.setMode(timer, timer.mode); saveTimer(); renderTimer(); });
+$('skipButton').addEventListener('click', () => { if (syncTimer()) return; timer = Core.next(timer, false); saveTimer(); renderTimer(); toast('Skipped. Only finished focus sessions count.'); });
+document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => { syncTimer(); timer = Core.setMode(timer, button.dataset.mode); saveTimer(); renderTimer(); }));
+document.addEventListener('keydown', event => {
+  if (event.code !== 'Space' || event.repeat || event.altKey || event.ctrlKey || event.metaKey || document.querySelector('dialog[open]')) return;
+  if (event.target.closest('input,textarea,select,button,a,[contenteditable]')) return;
+  event.preventDefault(); toggleTimer();
+});
+document.addEventListener('visibilitychange', syncTimer);
+setInterval(syncTimer, 1000);
+let previousIntention = store.get('intention', null);
+if (previousIntention === null) { try { previousIntention = localStorage.getItem('intention'); } catch {} }
+$('intentionInput').value = typeof previousIntention === 'string' ? previousIntention.slice(0, 120) : '';
+$('intentionInput').addEventListener('input', event => store.set('intention', event.target.value));
+$('intentionInput').addEventListener('keydown', event => { if (event.key === 'Enter') { event.target.blur(); toast('One thing at a time. You’ve got this.'); } });
 
-/* ── Timer event listeners ────── */
-btnStartPause.addEventListener('click', () => {
-  if ('Notification' in window && Notification.permission === 'default') {
-    Notification.requestPermission();
+function element(tag, className, text) {
+  const el = document.createElement(tag); if (className) el.className = className; if (text !== undefined) el.textContent = text; return el;
+}
+function renderShelf() {
+  $('recordShelf').replaceChildren();
+  const page = Core.shelfPage(records, shelfIndex, shelfSize());
+  shelfIndex = page.page;
+  $('shelfPage').textContent = `${page.page + 1} / ${page.pages}`;
+  $('previousRecords').disabled = page.page === 0;
+  $('nextRecords').disabled = page.page === page.pages - 1;
+  page.items.forEach((record, offset) => {
+    const index = page.start + offset;
+    const item = element('div', 'record-item');
+    const button = element('button', 'record-select'); button.type = 'button'; button.title = `${record.title} — ${record.artist}`;
+    button.setAttribute('aria-pressed', String(record.key === selectedKey)); button.setAttribute('aria-label', `Select ${record.title} by ${record.artist}`);
+    const cover = element('span', 'mini-cover'); cover.dataset.art = record.art; cover.setAttribute('aria-hidden', 'true');
+    cover.append(element('small', '', 'MUSÉUM / SELECTS'), element('b', '', record.sleeve || record.title), element('small', '', record.artist));
+    const info = element('span', 'record-info');
+    info.append(element('small', '', `NO. ${String(index + 1).padStart(2, '0')} / ${record.kind || (Core.parseYouTube(record.url).type === 'playlist' ? 'PLAYLIST' : 'YOUR PICK')}`), element('strong', '', record.title), element('span', '', record.artist));
+    if (record.key === selectedKey) info.append(element('em', '', '◉ ON THE TURNTABLE'));
+    button.append(cover, info); button.addEventListener('click', () => { selectRecord(record.key); if (window.matchMedia('(max-width: 800px)').matches) setRoomView('listen'); }); item.append(button);
+    if (record.custom) {
+      const remove = element('button', 'remove-record', '×'); remove.setAttribute('aria-label', `Remove ${record.title}`);
+      remove.addEventListener('click', () => {
+        const originalIndex = records.indexOf(record); records = records.filter(candidate => candidate.key !== record.key);
+        if (selectedKey === record.key) selectRecord(records[0].key); else renderShelf();
+        store.set('records', records);
+        toast('Record removed.', () => { records.splice(Math.min(originalIndex, records.length), 0, record); store.set('records', records); renderShelf(); });
+      }); item.append(remove);
+    }
+    $('recordShelf').append(item);
+  });
+}
+function renderRecord() {
+  const record = currentRecord();
+  $('recordStage').dataset.art = record.art;
+  $('recordNumber').textContent = `SIDE A · ${String(records.indexOf(record) + 1).padStart(2, '0')}`;
+  const sleeveText = record.sleeve || record.artist;
+  $('sleeveName').textContent = sleeveText;
+  $('sleeveCaption').textContent = record.title;
+  document.querySelector('.sleeve-bottom').textContent = record.caption || 'A PERSONAL FAVORITE';
+  $('recordTitle').textContent = record.title;
+  $('recordArtist').textContent = `${record.artist}${record.credit ? ` · ${record.credit}` : ''}`;
+  $('recordNote').textContent = record.note || 'Your own little discovery.';
+  const source = Core.parseYouTube(record.url);
+  $('sourceLink').href = record.url.startsWith('https://music.youtube.com/') ? source.url.replace('www.youtube.com', 'music.youtube.com') : source.url;
+  $('sourceLink').textContent = record.url.startsWith('https://music.youtube.com/') ? 'YouTube Music ↗' : 'YouTube ↗';
+  $('playbackRate').replaceChildren(new Option('1× speed', '1')); $('playbackRate').disabled = true;
+  delete $('playbackRate').dataset.rates;
+  renderShelf();
+}
+function setPlaying(value) {
+  musicPlaying = value;
+  $('vinyl').classList.toggle('playing', value);
+  $('musicButton').setAttribute('aria-label', value ? 'Pause music' : 'Play music');
+  $('musicButton').firstElementChild.textContent = value ? 'Ⅱ' : '▶';
+}
+function loadRecord(autoplay) {
+  playerFailed = false;
+  const source = Core.parseYouTube(currentRecord().url);
+  if (source.type === 'playlist') player[autoplay ? 'loadPlaylist' : 'cuePlaylist']({ listType: 'playlist', list: source.id });
+  else player[autoplay ? 'loadVideoById' : 'cueVideoById'](source.id);
+}
+function selectRecord(key) {
+  const wasPlaying = musicPlaying;
+  // Recreate on selection so a failed playlist can never resume the previous song.
+  clearTimeout(apiTimeout);
+  if (player) { try { player.destroy(); } catch {} }
+  player = null; playerReady = false; playerLoading = false; playerFailed = false;
+  if (!$('youtubePlayer')) { const host = document.createElement('div'); host.id = 'youtubePlayer'; $('videoArea').prepend(host); }
+  $('videoArea').hidden = true; $('recordStage').hidden = false; $('musicButton').disabled = false;
+  selectedKey = key; shelfIndex = Math.floor(records.findIndex(record => record.key === key) / shelfSize()); store.set('selected', key); setPlaying(false); renderRecord();
+  $('playbackStatus').textContent = 'PICKED FOR THIS MOMENT';
+  if (wasPlaying) beginPlayback();
+}
+function syncRates() {
+  if (!playerReady) return;
+  if (playerFailed) { $('playbackRate').disabled = true; return; }
+  const rates = player.getAvailablePlaybackRates?.() || [1];
+  const currentRate = player.getPlaybackRate?.() || 1;
+  const signature = rates.join(',');
+  if ($('playbackRate').dataset.rates !== signature) {
+    $('playbackRate').replaceChildren(...rates.map(rate => new Option(`${rate}×${rate < 1 ? ' slow' : rate === 1 ? ' speed' : ''}`, String(rate))));
+    $('playbackRate').dataset.rates = signature;
   }
-  timerRunning ? stopTimer() : startTimer();
-});
-
-btnReset.addEventListener('click', () => {
-  setMode(currentMode);
-});
-
-btnSkip.addEventListener('click', () => {
-  onTimerEnd();
-});
-
-modeBtns.forEach(btn => {
-  btn.addEventListener('click', () => setMode(btn.dataset.mode));
-});
-
-/* ══════════════════════════════════════════════════════════════
-   YOUTUBE PLAYER
-   ══════════════════════════════════════════════════════════════ */
-
-// Called by YT IFrame API when ready
+  $('playbackRate').value = String(currentRate);
+  $('playbackRate').disabled = rates.length <= 1;
+  $('playbackRate').title = rates.length <= 1 ? 'This video only supports normal speed' : 'Choose a playback speed';
+}
+function playerError(event) {
+  if (event?.target && typeof event?.data === 'number' && event.target !== player) return;
+  if (typeof event?.data === 'number') console.warn('[Muséum] YouTube playback error:', event.data);
+  playerFailed = true;
+  if (!playerReady && player) {
+    try { player.destroy(); } catch {}
+    player = null;
+    if (!$('youtubePlayer')) { const host = document.createElement('div'); host.id = 'youtubePlayer'; $('videoArea').prepend(host); }
+  }
+  clearTimeout(apiTimeout); playerLoading = false; $('musicButton').disabled = false;
+  setPlaying(false); $('playbackRate').disabled = true;
+  const restricted = [101, 150].includes(event?.data);
+  $('playbackStatus').textContent = restricted ? 'PLAY THIS ONE ON YOUTUBE ↗' : 'UNAVAILABLE HERE · TRY YOUTUBE ↗';
+  toast(restricted ? 'YouTube isn’t allowing this record to play here. Use the YouTube link below.' : 'This record couldn’t load here. Try again or open it on YouTube.');
+}
 window.onYouTubeIframeAPIReady = function () {
-  ytPlayer = new YT.Player('ytPlayer', {
-    height: '1',
-    width: '1',
-    videoId: STATIONS[currentStation].id,
-    playerVars: {
-      autoplay: 0,
-      controls: 0,
-      modestbranding: 1,
-      rel: 0,
-      fs: 0,
-      iv_load_policy: 3,
-    },
+  if (!playerLoading || player) return;
+  const initialKey = selectedKey;
+  const source = Core.parseYouTube(currentRecord().url);
+  player = new YT.Player('youtubePlayer', {
+    width: '100%', height: '240',
+    ...(source.type === 'video' ? { videoId: source.id } : {}),
+    playerVars: { playsinline: 1, controls: 1, rel: 0, origin: location.origin, ...(source.type === 'playlist' ? { listType: 'playlist', list: source.id } : {}) },
     events: {
-      onReady: onPlayerReady,
-      onStateChange: onPlayerStateChange,
-      onError: onPlayerError,
-    },
+      onReady(event) {
+        if (event.target !== player) return;
+        clearTimeout(apiTimeout); playerReady = true; playerLoading = false; $('musicButton').disabled = false;
+        event.target.setVolume(musicVolume);
+        if (selectedKey !== initialKey) loadRecord(true); else event.target.playVideo();
+        if (!playerFailed) $('playbackStatus').textContent = 'PRESS PLAY IF YOUR BROWSER ASKS';
+      },
+      onStateChange(event) {
+        if (event.target !== player) return;
+        if (event.data === YT.PlayerState.PLAYING) { setPlaying(true); $('playbackStatus').textContent = 'NOW PLAYING · MAKE YOURSELF AT HOME'; }
+        else if ([YT.PlayerState.PAUSED, YT.PlayerState.ENDED, YT.PlayerState.CUED].includes(event.data)) { setPlaying(false); $('playbackStatus').textContent = event.data === YT.PlayerState.ENDED ? 'A GOOD RECORD DESERVES ANOTHER SPIN' : 'READY WHEN YOU ARE'; }
+        else if (event.data === YT.PlayerState.BUFFERING) $('playbackStatus').textContent = 'FINDING THE GROOVE…';
+        syncRates();
+      },
+      onPlaybackRateChange: syncRates,
+      onAutoplayBlocked() { setPlaying(false); $('playbackStatus').textContent = 'TAP PLAY IN THE VIDEO'; },
+      onError: playerError
+    }
   });
 };
-
-function onPlayerReady(event) {
-  ytReady = true;
-  event.target.setVolume(volume);
-  updateStationUI();
-}
-
-function onPlayerStateChange(event) {
-  // YT.PlayerState: -1 unstarted, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued
-  const state = event.data;
-  if (state === YT.PlayerState.PLAYING) {
-    setMusicPlaying(true);
-  } else if (state === YT.PlayerState.PAUSED || state === YT.PlayerState.ENDED) {
-    setMusicPlaying(false);
-    // Live streams sometimes end — auto-re-seek restart
-    if (state === YT.PlayerState.ENDED) {
-      setTimeout(() => { if (ytPlayer && ytReady) ytPlayer.playVideo(); }, 2000);
-    }
+function beginPlayback() {
+  if (!['http:', 'https:'].includes(location.protocol)) {
+    $('playbackStatus').textContent = 'OPEN ON YOUTUBE ↗';
+    toast('For music in this preview, use the YouTube link. Embedded playback needs an HTTP preview.');
+    return;
+  }
+  if (playerReady) { if (playerFailed) loadRecord(true); else musicPlaying ? player.pauseVideo() : player.playVideo(); return; }
+  if (playerLoading) return;
+  $('videoArea').hidden = false; $('recordStage').hidden = true; playerLoading = true; playerFailed = false; $('musicButton').disabled = true; $('playbackStatus').textContent = 'PUTTING THE RECORD ON…';
+  apiTimeout = setTimeout(playerError, 15000);
+  if (window.YT?.Player) window.onYouTubeIframeAPIReady();
+  else {
+    document.getElementById('youtubeApi')?.remove();
+    const script = document.createElement('script'); script.id = 'youtubeApi'; script.src = 'https://www.youtube.com/iframe_api'; script.onerror = playerError; document.head.append(script);
   }
 }
+$('musicButton').addEventListener('click', beginPlayback);
+$('musicVolume').value = musicVolume; $('musicVolumeLabel').textContent = `${musicVolume}%`;
+$('musicVolume').addEventListener('input', event => { musicVolume = Number(event.target.value); $('musicVolumeLabel').textContent = `${musicVolume}%`; store.set('volume', musicVolume); if (playerReady) player.setVolume(musicVolume); });
+$('playbackRate').addEventListener('change', event => { if (playerReady) player.setPlaybackRate(Number(event.target.value)); });
 
-function onPlayerError() {
-  // Silently try the next station
-  console.warn('YouTube player error — trying next station');
-}
-
-function setMusicPlaying(playing) {
-  musicPlaying = playing;
-  musicIconPlay.style.display  = playing ? 'none' : '';
-  musicIconPause.style.display = playing ? '' : 'none';
-  waveBars.classList.toggle('paused', !playing);
-  vinyl.classList.toggle('playing', playing);
-}
-
-function switchStation(idx) {
-  currentStation = idx;
-  localStorage.setItem('station', idx);
-  updateStationUI();
-
-  if (ytReady && ytPlayer) {
-    ytPlayer.loadVideoById(STATIONS[idx].id);
-    if (musicPlaying) ytPlayer.playVideo();
-    else ytPlayer.cueVideoById(STATIONS[idx].id);
-  }
-}
-
-function updateStationUI() {
-  stationBtns.forEach((btn, i) => {
-    btn.classList.toggle('active', i === currentStation);
-  });
-  nowPlayingTitle.textContent = STATIONS[currentStation].title;
-}
-
-musicPlayBtn.addEventListener('click', () => {
-  if (!ytReady || !ytPlayer) return;
-  if (musicPlaying) {
-    ytPlayer.pauseVideo();
-  } else {
-    ytPlayer.playVideo();
-  }
+document.querySelectorAll('[data-sound]').forEach(button => button.addEventListener('click', () => {
+  try {
+    sound ||= new SoundEngine();
+    const next = ambientType === button.dataset.sound ? null : button.dataset.sound;
+    if (next) { sound.setVolume(Number($('ambientVolume').value) / 100); sound.play(next); } else sound.pause();
+    ambientType = next;
+    document.querySelectorAll('[data-sound]').forEach(candidate => candidate.setAttribute('aria-pressed', String(candidate.dataset.sound === ambientType)));
+  } catch { toast('Audio isn’t available in this browser. The timer still works.'); }
+}));
+$('ambientVolume').addEventListener('input', event => { $('ambientVolumeLabel').textContent = `${event.target.value}%`; sound?.setVolume(Number(event.target.value) / 100); });
+$('addRecordButton').addEventListener('click', () => { $('formError').textContent = ''; $('recordDialog').showModal(); });
+$('closeRecordDialog').addEventListener('click', () => $('recordDialog').close());
+$('aboutButton').addEventListener('click', () => $('aboutDialog').showModal());
+$('closeAboutDialog').addEventListener('click', () => $('aboutDialog').close());
+$('recordForm').addEventListener('submit', event => {
+  event.preventDefault();
+  const source = Core.parseYouTube($('recordUrl').value.trim());
+  if (!source) { $('formError').textContent = 'Use a YouTube video or playlist link (youtube.com or youtu.be).'; return; }
+  const title = $('newTitle').value.trim(), artist = $('newArtist').value.trim();
+  if (!title || !artist) { $('formError').textContent = 'Give this record a title and an artist.'; return; }
+  if (records.length >= 100) { $('formError').textContent = 'Your shelf holds 100 records. Remove one to make room.'; return; }
+  const duplicate = records.find(record => Core.parseYouTube(record.url).url === source.url);
+  if (duplicate) { selectRecord(duplicate.key); $('recordDialog').close(); toast('Already on your shelf. Put it on the turntable.'); return; }
+  const record = { key: `record-${typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)}`, title, artist, url: source.url, art: $('recordColor').value, custom: true };
+  records.push(record); store.set('records', records); selectRecord(record.key); $('recordDialog').close(); $('recordForm').reset(); toast('A new favorite, right at home.');
 });
-
-stationBtns.forEach((btn, i) => {
-  btn.addEventListener('click', () => switchStation(i));
-});
-
-volumeSlider.addEventListener('input', (e) => {
-  volume = parseInt(e.target.value, 10);
-  if (ytReady && ytPlayer) ytPlayer.setVolume(volume);
-  // Update slider gradient
-  volumeSlider.style.background = `linear-gradient(to right, var(--lavender-mid) 0%, var(--lavender-mid) ${volume}%, rgba(43,36,39,0.15) ${volume}%)`;
-});
-
-/* ══════════════════════════════════════════════════════════════
-   AMBIENT CANVAS — Floating bokeh petals
-   ══════════════════════════════════════════════════════════════ */
-
-const canvas = document.getElementById('bgCanvas');
-const ctx2d  = canvas.getContext('2d');
-
-// Palette for bokeh
-const BOKEH_COLORS = [
-  'rgba(232,200,190,PAL)',   // blush
-  'rgba(186,178,212,PAL)',   // lavender
-  'rgba(181,201,191,PAL)',   // sage
-  'rgba(201,169,110,PAL)',   // gold
-  'rgba(205,160,154,PAL)',   // rose
-];
-
-function randomBokehColor(alpha) {
-  const c = BOKEH_COLORS[Math.floor(Math.random() * BOKEH_COLORS.length)];
-  return c.replace('PAL', alpha.toFixed(2));
+$('previousRecords').addEventListener('click', () => { shelfIndex -= 1; renderShelf(); });
+$('nextRecords').addEventListener('click', () => { shelfIndex += 1; renderShelf(); });
+window.addEventListener('resize', () => { renderShelf(); });
+function setRoomView(view) {
+  document.body.dataset.view = view;
+  document.querySelectorAll('.mobile-tabs [data-view]').forEach(tab => tab.setAttribute('aria-pressed', String(tab.dataset.view === view)));
 }
-
-class Bokeh {
-  constructor() { this.reset(true); }
-  reset(init = false) {
-    this.x = Math.random() * canvas.width;
-    this.y = init ? Math.random() * canvas.height : canvas.height + 60;
-    this.r = 12 + Math.random() * 40;
-    this.alpha = 0.04 + Math.random() * 0.1;
-    this.color = randomBokehColor(this.alpha);
-    this.speed = 0.18 + Math.random() * 0.35;
-    this.drift = (Math.random() - 0.5) * 0.3;
-    this.wobblePeriod = 180 + Math.random() * 360;
-    this.wobbleAmp   = 0.5 + Math.random() * 1.5;
-    this.t = Math.random() * 1000;
-    this.blurR = this.r * (0.7 + Math.random() * 0.6);
-  }
-  update() {
-    this.y -= this.speed;
-    this.x += this.drift + Math.sin(this.t / this.wobblePeriod * Math.PI * 2) * this.wobbleAmp;
-    this.t++;
-    if (this.y + this.r < -20) this.reset();
-  }
-  draw() {
-    ctx2d.save();
-    ctx2d.filter = `blur(${this.blurR}px)`;
-    ctx2d.beginPath();
-    ctx2d.arc(this.x, this.y, this.r, 0, Math.PI * 2);
-    ctx2d.fillStyle = this.color;
-    ctx2d.fill();
-    ctx2d.restore();
-  }
-}
-
-let bokehParticles = [];
-
-function resizeCanvas() {
-  canvas.width  = window.innerWidth;
-  canvas.height = window.innerHeight;
-  bokehParticles = Array.from({ length: 28 }, () => new Bokeh());
-}
-
-function animateBokeh() {
-  ctx2d.clearRect(0, 0, canvas.width, canvas.height);
-  bokehParticles.forEach(b => { b.update(); b.draw(); });
-  requestAnimationFrame(animateBokeh);
-}
-
-window.addEventListener('resize', resizeCanvas);
-resizeCanvas();
-animateBokeh();
-
-/* ══════════════════════════════════════════════════════════════
-   INIT
-   ══════════════════════════════════════════════════════════════ */
-
-// Set quote
-dailyQuote.textContent = QUOTES[Math.floor(Math.random() * QUOTES.length)];
-
-// Restore station preference
-updateStationUI();
-
-// Initial display
-updateDisplay();
-
-// Restore volume slider gradient
-volumeSlider.dispatchEvent(new Event('input'));
+document.querySelectorAll('.mobile-tabs [data-view]').forEach(button => button.addEventListener('click', () => setRoomView(button.dataset.view)));
+// Keep a restored or newly added selection visible on its own shelf page.
+shelfIndex = Math.floor(records.findIndex(record => record.key === selectedKey) / shelfSize());
+renderRecord(); syncTimer();
